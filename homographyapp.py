@@ -264,13 +264,16 @@ class HomographyApp:
         return filename
 
     def create_homography_display(self):
-        """Create an image to display the homography matrix"""
-        # Square dimensions for matrix window
-        matrix_size = 220  # Reduced and square
-        cell_size = matrix_size // 3
+        """Create an image to display the homography matrix and SVD singular values"""
+        # Dimensions: matrix area + space for SVD below
+        matrix_width = 220
+        matrix_height = 220
+        svd_height = 90
+        total_height = matrix_height + svd_height
+        cell_size = matrix_height // 3
 
-        # Create white square image
-        matrix_img = np.ones((matrix_size, matrix_size, 3), dtype=np.uint8) * 255
+        # Create image with extra space for SVD
+        matrix_img = np.ones((total_height, matrix_width, 3), dtype=np.uint8) * 255
 
         if self.homography_matrix is not None:
             H = self.homography_matrix
@@ -278,9 +281,9 @@ class HomographyApp:
             # Draw grid lines
             for i in range(4):
                 # Horizontal lines
-                cv2.line(matrix_img, (0, i * cell_size), (matrix_size, i * cell_size), (0, 0, 0), 2)
+                cv2.line(matrix_img, (0, i * cell_size), (matrix_width, i * cell_size), (0, 0, 0), 2)
                 # Vertical lines
-                cv2.line(matrix_img, (i * cell_size, 0), (i * cell_size, matrix_size), (0, 0, 0), 2)
+                cv2.line(matrix_img, (i * cell_size, 0), (i * cell_size, matrix_height), (0, 0, 0), 2)
 
             # Display matrix values
             for i in range(3):
@@ -312,9 +315,25 @@ class HomographyApp:
             # Add bold title
             cv2.putText(matrix_img, "Homography Matrix", (10, 20),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 255), 2)  # Smaller title
+
+            # SVD: compute and display singular values (use s1/s2/s3 - cv2.putText lacks Unicode)
+            w, _, _ = cv2.SVDecomp(H.astype(np.float64))
+            singular_values = w.flatten()
+            line_height = 18
+            y_base = matrix_height + 20
+            cv2.putText(matrix_img, f"s1= {singular_values[0]:.2e}", (5, y_base),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.32, (0, 100, 0), 1)
+            cv2.putText(matrix_img, f"s2= {singular_values[1]:.2e}", (5, y_base + line_height),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.32, (0, 100, 0), 1)
+            cv2.putText(matrix_img, f"s3= {singular_values[2]:.2e}", (5, y_base + 2 * line_height),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.32, (0, 100, 0), 1)
+            s1_s3 = singular_values[0] / singular_values[2] if singular_values[2] > 1e-10 else float('inf')
+            ratio_text = f"s1/s3= {s1_s3:.2e}" if np.isfinite(s1_s3) else "s1/s3= inf"
+            cv2.putText(matrix_img, ratio_text, (5, y_base + 3 * line_height),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.32, (0, 100, 0), 1)
         else:
             # Display message if no matrix
-            cv2.putText(matrix_img, "No Homography", (matrix_size // 2 - 60, matrix_size // 2),
+            cv2.putText(matrix_img, "No Homography", (matrix_width // 2 - 60, matrix_height // 2),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
 
         return matrix_img
